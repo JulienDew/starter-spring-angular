@@ -1,0 +1,22 @@
+# Versions des outils du projet : seule source de vérité.
+# Après un changement de Java ou de Node : `mise install` puis `mise run sync-versions`
+# (Docker ne lit pas ce fichier : la tâche reporte les versions dans les Dockerfiles).
+[tools]
+java = "temurin-25"
+node = "26"
+"npm:@angular/cli" = "22"
+
+[tasks.sync-versions]
+description = "Reporte les versions Java et Node de mise.toml dans les Dockerfiles"
+run = '''
+set -e
+java=$(mise current java | grep -oE '[0-9]+' | head -1)
+node=$(mise current node | grep -oE '[0-9]+' | head -1)
+for f in *-back/Dockerfile; do
+  if [ -f "$f" ]; then sed -i -E "s/^ARG JAVA_VERSION=.*/ARG JAVA_VERSION=$java/" "$f"; fi
+done
+for f in *-front/Dockerfile; do
+  if [ -f "$f" ]; then sed -i -E "s/^ARG NODE_VERSION=.*/ARG NODE_VERSION=$node/" "$f"; fi
+done
+echo "Dockerfiles : Java $java, Node $node"
+'''

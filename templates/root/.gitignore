@@ -1,0 +1,6 @@
+# Secrets locaux : ne jamais commiter
+.env
+
+# Éditeurs
+.idea/
+.vscode/

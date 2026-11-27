@@ -1,0 +1,81 @@
+# =============================================================================
+# __PROJECT_NAME__ — stack complète : front Angular (Nginx) + API Spring Boot + PostgreSQL
+#
+#   docker compose up -d --build     → tout lancer (front sur http://localhost:__WEB_PORT__)
+#   docker compose up -d db mailpit  → base + mails (pour développer l'API en local)
+#   docker compose watch             → reconstruit et relance l'API à chaque modification du back
+#   docker compose logs -f api       → logs de l'API
+#   docker compose down              → tout arrêter (les données restent dans le volume)
+#
+# Les valeurs ${...} viennent du fichier .env (généré par init.sh, jamais commité).
+# =============================================================================
+name: __PROJECT_NAME__
+
+services:
+
+  # --- Front : fichiers Angular servis par Nginx, qui relaie /api vers l'API ---
+  web:
+    build: ./__PROJECT_NAME__-front
+    container_name: __PROJECT_NAME__-web
+    ports:
+      - "127.0.0.1:__WEB_PORT__:8080"  # seul point d'entrée de la stack (8080 reste libre pour l'API locale)
+    depends_on:
+      - api
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+  # --- API Spring Boot : pas de port publié, joignable seulement via le front ---
+  api:
+    build: ./__PROJECT_NAME__-back
+    container_name: __PROJECT_NAME__-api
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    depends_on:
+      db:
+        condition: service_healthy     # attend que PostgreSQL soit prêt, pas seulement démarré
+      mailpit:
+        condition: service_started
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+    develop:                           # utilisé uniquement par "docker compose watch"
+      watch:
+        - action: rebuild              # Java est compilé : il faut reconstruire l'image (≈ 30 à 60 s)
+          path: ./__PROJECT_NAME__-back/src
+        - action: rebuild
+          path: ./__PROJECT_NAME__-back/pom.xml
+
+  # --- Base PostgreSQL ---
+  db:
+    image: postgres:18-alpine
+    container_name: __PROJECT_NAME__-db
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - db-data:/var/lib/postgresql     # PostgreSQL 18 : monter /var/lib/postgresql (et non .../data)
+    ports:
+      - "127.0.0.1:__DB_PORT__:5432"   # accessible depuis ta machine uniquement (API en local, client SQL)
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  # --- Mailpit : faux serveur SMTP qui capture tous les mails (développement uniquement) ---
+  mailpit:
+    image: axllent/mailpit:v1.21.8     # version fixée : à mettre à jour avec la dernière version stable
+    container_name: __PROJECT_NAME__-mailpit
+    ports:
+      - "127.0.0.1:__MAIL_UI_PORT__:8025"  # interface web : http://localhost:__MAIL_UI_PORT__
+      - "127.0.0.1:__SMTP_PORT__:1025"     # SMTP, pour l'API lancée en local
+    restart: unless-stopped
+
+volumes:
+  db-data:                              # les données survivent à "docker compose down" (pas à "down -v")

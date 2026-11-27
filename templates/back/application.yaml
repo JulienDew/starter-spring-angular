@@ -1,0 +1,70 @@
+# =============================================================================
+# Configuration commune à tous les environnements
+# =============================================================================
+spring:
+  application:
+    name: __PROJECT_NAME__
+
+  # En local, lit le .env à la racine du projet (l'API est lancée depuis son dossier).
+  # Dans Docker, le fichier n'existe pas : les variables viennent de compose.yaml.
+  config:
+    import: optional:file:../.env[.properties]
+
+  profiles:
+    default: dev                       # sans SPRING_PROFILES_ACTIVE, on est en dev
+
+  datasource:
+    username: ${POSTGRES_USER}
+    password: ${POSTGRES_PASSWORD}
+
+  jpa:
+    open-in-view: false                # pas de requêtes SQL déclenchées pendant le rendu de la réponse
+    hibernate:
+      ddl-auto: validate               # Flyway crée les tables ; Hibernate vérifie seulement qu'elles correspondent aux entités
+
+  flyway:
+    locations: classpath:db/migration  # scripts V1__xxx.sql, V2__xxx.sql…
+
+server:
+  servlet:
+    context-path: /api                 # toutes les routes commencent par /api (même chemin que le proxy Nginx)
+
+---
+# =============================================================================
+# Profil dev : API lancée sur ta machine (./mvnw spring-boot:run), base dans Docker
+# =============================================================================
+spring:
+  config:
+    activate:
+      on-profile: dev
+  datasource:
+    url: jdbc:postgresql://localhost:__DB_PORT__/${POSTGRES_DB}
+  mail:                                # Mailpit (compose) : les mails sont visibles sur http://localhost:__MAIL_UI_PORT__
+    host: localhost
+    port: __SMTP_PORT__
+  main:
+    banner-mode: off                   # pas de grand logo Spring au démarrage
+  output:
+    ansi:
+      enabled: always                  # logs en couleur (via Maven, Spring ne détecte pas le terminal)
+
+# Logs : le framework n'affiche que ses avertissements et erreurs, ton code (package __GROUP_ID__) tout.
+# Pour revoir le détail d'une brique : logging.level.org.hibernate.SQL: debug (requêtes SQL), etc.
+logging:
+  level:
+    root: warn
+    __GROUP_ID__: debug
+
+---
+# =============================================================================
+# Profil docker : API dans un conteneur, base jointe par le nom du service "db"
+# =============================================================================
+spring:
+  config:
+    activate:
+      on-profile: docker
+  datasource:
+    url: jdbc:postgresql://db:5432/${POSTGRES_DB}
+  mail:                                # Mailpit, joint par le nom du service compose
+    host: mailpit
+    port: 1025

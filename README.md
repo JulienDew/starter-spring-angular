@@ -12,6 +12,9 @@ Génère un projet complet en une commande :
 [mise](https://mise.jdx.dev/), `curl`, `unzip`, `openssl`, `git`, et Docker pour lancer la stack.
 Pas besoin d'installer Java, Node ou Angular CLI : mise s'en charge.
 
+Systèmes : **Linux** et **macOS**. Sous **Windows**, passer par **WSL2** (avec Docker Desktop, intégration WSL activée)
+et cloner dans le système de fichiers de WSL (`~/…`, pas `/mnt/c/…`) : `init.sh` est un script bash.
+
 ## Créer un projet
 
 ```bash
@@ -31,12 +34,12 @@ Git neuf**. Le dossier devient le projet : le starter ne s'y met plus à jour (c
 |---|---|
 | `starter.conf` | Choix du projet : nom, groupId, ports, options de `ng new`, dépendances Spring |
 | `mise.toml` | Versions des outils (Java, Node, Angular CLI) + tâche `sync-versions` |
-| `templates/root/` | `compose.yaml`, `README.md`, `.env.example`, `.gitignore` du projet |
-| `templates/back/` | `application.yaml`, `V1__init.sql`, `Dockerfile`, `.dockerignore` |
+| `templates/root/` | `compose.yaml`, `README.md`, `.env.example`, `.gitignore`, `.gitattributes` du projet |
+| `templates/back/` | `application.yaml`, `V1__init.sql`, `Dockerfile`, `.dockerignore`, `java/` (code de départ, copié dans le package du projet) |
 | `templates/front/` | `Dockerfile`, `nginx.conf`, `proxy.conf.json`, `.dockerignore` |
 
-Marqueurs remplacés dans les modèles : `__PROJECT_NAME__`, `__PROJECT_DESCRIPTION__`, `__GROUP_ID__`,
-`__DB_NAME__`, `__WEB_PORT__`, `__DB_PORT__`, `__MAIL_UI_PORT__`, `__SMTP_PORT__`. Les lignes `ARG JAVA_VERSION` / `ARG NODE_VERSION` des
+Marqueurs remplacés dans les modèles : `__PROJECT_NAME__`, `__PROJECT_DESCRIPTION__`, `__GROUP_ID__`, `__PACKAGE__`,
+`__DB_NAME__`, `__API_PORT__`, `__NG_PORT__`, `__WEB_PORT__`, `__DB_PORT__`, `__MAIL_UI_PORT__`, `__SMTP_PORT__`. Les lignes `ARG JAVA_VERSION` / `ARG NODE_VERSION` des
 Dockerfiles sont remplies par `mise run sync-versions` à partir de `mise.toml`.
 
 ## Mettre à jour le starter

@@ -41,6 +41,13 @@ FRONT="$PROJECT_NAME-front"
 PACKAGE="$GROUP_ID.${PROJECT_NAME//-/_}"   # un tiret est interdit dans un package Java
 DB_NAME="${PROJECT_NAME//-/_}"             # idem dans un nom de base, plus simple à taper dans psql
 
+PORTS=("$API_PORT" "$NG_PORT" "$WEB_PORT" "$DB_PORT" "$MAIL_UI_PORT" "$SMTP_PORT")
+for p in "${PORTS[@]}"; do
+  [[ "$p" =~ ^[0-9]+$ ]] && (( p >= 1024 && p <= 65535 )) || die "port '$p' invalide (1024 à 65535)."
+done
+(( $(printf '%s\n' "${PORTS[@]}" | sort -u | wc -l) == ${#PORTS[@]} )) \
+  || die "les ports de starter.conf doivent tous être différents : ${PORTS[*]}"
+
 for cmd in mise curl unzip openssl git sed; do
   command -v "$cmd" >/dev/null || die "commande '$cmd' introuvable."
 done
@@ -53,6 +60,7 @@ Projet      : $PROJECT_NAME ($PROJECT_DESCRIPTION)
 Back        : $BACK/   (package $PACKAGE, dépendances : ${SPRING_DEPS[*]})
 Front       : $FRONT/  (style $NG_STYLE, SSR $NG_SSR)
 Base        : $DB_NAME sur localhost:$DB_PORT
+Dev local   : API http://localhost:$API_PORT/api, ng serve http://localhost:$NG_PORT
 Front Docker: http://localhost:$WEB_PORT
 Mailpit     : http://localhost:$MAIL_UI_PORT (SMTP $SMTP_PORT)
 Dossier     : $PWD
@@ -70,7 +78,10 @@ render() {
   sed -e "s|__PROJECT_NAME__|$(esc "$PROJECT_NAME")|g" \
       -e "s|__PROJECT_DESCRIPTION__|$(esc "$PROJECT_DESCRIPTION")|g" \
       -e "s|__GROUP_ID__|$(esc "$GROUP_ID")|g" \
+      -e "s|__PACKAGE__|$(esc "$PACKAGE")|g" \
       -e "s|__DB_NAME__|$(esc "$DB_NAME")|g" \
+      -e "s|__API_PORT__|$(esc "$API_PORT")|g" \
+      -e "s|__NG_PORT__|$(esc "$NG_PORT")|g" \
       -e "s|__WEB_PORT__|$(esc "$WEB_PORT")|g" \
       -e "s|__DB_PORT__|$(esc "$DB_PORT")|g" \
       -e "s|__MAIL_UI_PORT__|$(esc "$MAIL_UI_PORT")|g" \
@@ -110,6 +121,13 @@ rm -f "$RES/application.properties"
 render templates/back/application.yaml "$RES/application.yaml"
 mkdir -p "$RES/db/migration"
 cp templates/back/V1__init.sql "$RES/db/migration/"
+# Code de départ : endpoint public /api/health + configuration Spring Security
+JAVA_DIR="$BACK/src/main/java/${PACKAGE//.//}"
+while IFS= read -r src; do
+  rel="${src#templates/back/java/}"
+  mkdir -p "$JAVA_DIR/$(dirname "$rel")"
+  render "$src" "$JAVA_DIR/$rel"
+done < <(find templates/back/java -name '*.java')
 render templates/back/Dockerfile "$BACK/Dockerfile"
 cp templates/back/.dockerignore "$BACK/"
 
@@ -120,25 +138,26 @@ NG_CLI_ANALYTICS=false mise exec -- ng new "$FRONT" \
   --skip-git --style="$NG_STYLE" --ssr="$NG_SSR" --defaults
 
 render templates/front/Dockerfile "$FRONT/Dockerfile"
-cp templates/front/{nginx.conf,proxy.conf.json,.dockerignore} "$FRONT/"
+render templates/front/proxy.conf.json "$FRONT/proxy.conf.json"
+cp templates/front/{nginx.conf,.dockerignore} "$FRONT/"
 
-# ng serve utilise proxy.conf.json sans option à retaper
+# ng serve : port NG_PORT et proxy.conf.json, sans option à retaper
 mise exec -- node -e '
-  const fs = require("fs"), [file, name] = process.argv.slice(1);
+  const fs = require("fs"), [file, name, port] = process.argv.slice(1);
   const json = JSON.parse(fs.readFileSync(file, "utf8"));
   const serve = json.projects?.[name]?.architect?.serve;
   if (!serve) process.exit(1);
-  serve.options = { ...serve.options, proxyConfig: "proxy.conf.json" };
+  serve.options = { ...serve.options, port: Number(port), proxyConfig: "proxy.conf.json" };
   fs.writeFileSync(file, JSON.stringify(json, null, 2) + "\n");
-' "$FRONT/angular.json" "$FRONT" \
-  || warn "proxyConfig non ajouté à angular.json : utiliser ng serve --proxy-config proxy.conf.json"
+' "$FRONT/angular.json" "$FRONT" "$NG_PORT" \
+  || warn "angular.json non modifié : utiliser ng serve --port $NG_PORT --proxy-config proxy.conf.json"
 
 # --- 4. Racine ---------------------------------------------------------------
 step "Fichiers du projet (compose.yaml, README.md, .env)"
 render templates/root/compose.yaml compose.yaml
 render templates/root/README.md README.md
 render templates/root/.env.example .env.example
-cp templates/root/.gitignore .gitignore
+cp templates/root/{.gitignore,.gitattributes} .
 if [[ -e .env ]]; then
   warn ".env existe déjà : conservé tel quel."
 else
@@ -165,12 +184,18 @@ $(printf '\033[1;32m')Projet $PROJECT_NAME prêt.$(printf '\033[0m')
   - org.springdoc:springdoc-openapi-starter-webmvc-ui  : Swagger UI
   - io.jsonwebtoken:jjwt-api / jjwt-impl / jjwt-jackson : tokens JWT
 
-Démarrer :
+Tester l'API (une fois lancée, voir ci-dessous) :
+  Public         : curl http://localhost:$API_PORT/api/health     → {"status":"UP"}
+  Tout le reste  : authentification requise → 401 sur http://localhost:$API_PORT/api/...
+                   Rien n'est encore branché : à mettre en place dans $BACK/src/main/java/${PACKAGE//.//}/config/SecurityConfig.java
+
+Développer en local :
   docker compose up -d db mailpit
-  cd $BACK && ./mvnw spring-boot:run     # API : http://localhost:8080/api
-  cd $FRONT && ng serve                  # front : http://localhost:4200
+  cd $BACK && ./mvnw spring-boot:run     # API : http://localhost:$API_PORT/api
+  cd $FRONT && ng serve                  # front : http://localhost:$NG_PORT
 
 Ou toute la stack : docker compose up -d --build   → http://localhost:$WEB_PORT
+Mails capturés (Mailpit) : http://localhost:$MAIL_UI_PORT
 
 Premier commit : git add -A && git commit -m "Initialisation du projet"
 EOF

@@ -12,11 +12,12 @@ run = '''
 set -e
 java=$(mise current java | grep -oE '[0-9]+' | head -1)
 node=$(mise current node | grep -oE '[0-9]+' | head -1)
+# sed -i.bak puis rm : seule forme de « sed -i » commune à Linux (GNU) et macOS (BSD)
 for f in *-back/Dockerfile; do
-  if [ -f "$f" ]; then sed -i -E "s/^ARG JAVA_VERSION=.*/ARG JAVA_VERSION=$java/" "$f"; fi
+  if [ -f "$f" ]; then sed -i.bak "s/^ARG JAVA_VERSION=.*/ARG JAVA_VERSION=$java/" "$f" && rm -f "$f.bak"; fi
 done
 for f in *-front/Dockerfile; do
-  if [ -f "$f" ]; then sed -i -E "s/^ARG NODE_VERSION=.*/ARG NODE_VERSION=$node/" "$f"; fi
+  if [ -f "$f" ]; then sed -i.bak "s/^ARG NODE_VERSION=.*/ARG NODE_VERSION=$node/" "$f" && rm -f "$f.bak"; fi
 done
 echo "Dockerfiles : Java $java, Node $node"
 '''

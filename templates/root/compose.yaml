@@ -18,7 +18,7 @@ services:
     build: ./__PROJECT_NAME__-front
     container_name: __PROJECT_NAME__-web
     ports:
-      - "127.0.0.1:__WEB_PORT__:8080"  # seul point d'entrée de la stack (8080 reste libre pour l'API locale)
+      - "127.0.0.1:__WEB_PORT__:8080"  # seul point d'entrée de la stack (__API_PORT__ reste libre pour l'API locale)
     depends_on:
       - api
     security_opt:

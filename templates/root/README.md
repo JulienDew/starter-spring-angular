@@ -16,7 +16,10 @@ __PROJECT_DESCRIPTION__
 | [Docker](https://docs.docker.com/) + Docker Compose | PostgreSQL, Mailpit, et la stack complète |
 | [mise](https://mise.jdx.dev/) | Versions de Java, Node et Angular CLI du projet (`mise.toml`) |
 
-Docker doit tourner (`docker info`). Sinon, une seule fois : `sudo systemctl enable --now docker`.
+Systèmes : Linux, macOS, ou Windows via **WSL2** (projet cloné dans le système de fichiers de WSL, pas sous `/mnt/c/`).
+
+Docker doit tourner (`docker info`). Sous Linux, si besoin, une seule fois : `sudo systemctl enable --now docker`.
+Sous macOS et Windows : lancer Docker Desktop (sous Windows, avec l'intégration WSL activée).
 
 ---
 
@@ -44,11 +47,17 @@ L'infrastructure tourne dans Docker, le code tourne en local (rechargement rapid
 
 ```bash
 docker compose up -d db mailpit                         # 1. base + mails
-cd __PROJECT_NAME__-back && ./mvnw spring-boot:run      # 2. API sur http://localhost:8080/api (DevTools)
-cd __PROJECT_NAME__-front && ng serve                   # 3. front sur http://localhost:4200 (/api relayé vers l'API locale)
+cd __PROJECT_NAME__-back && ./mvnw spring-boot:run      # 2. API sur http://localhost:__API_PORT__/api (DevTools)
+cd __PROJECT_NAME__-front && ng serve                   # 3. front sur http://localhost:__NG_PORT__ (/api relayé vers l'API locale)
 ```
 
-Le front Docker est publié sur le port __WEB_PORT__ : il peut tourner en même temps que l'API locale (8080).
+Vérifier que l'API répond : `curl http://localhost:__API_PORT__/api/health` → `{"status":"UP"}`
+(via `ng serve` : http://localhost:__NG_PORT__/api/health, via Docker : http://localhost:__WEB_PORT__/api/health).
+
+Sécurité (`config/SecurityConfig.java`) : `/api/health` est public, tout le reste répond **401**
+tant que l'authentification n'est pas branchée. Pas de session, pas de page de login : c'est une API REST.
+
+Le front Docker est publié sur le port __WEB_PORT__ : il peut tourner en même temps que l'API locale (__API_PORT__).
 
 ---
 
@@ -104,7 +113,7 @@ Après une modification du `pom.xml` : arrêter et relancer `./mvnw spring-boot:
 
 | Commande | Effet |
 |---|---|
-| `ng serve` | Front sur http://localhost:4200, rechargement automatique, `/api` relayé vers l'API locale |
+| `ng serve` | Front sur http://localhost:__NG_PORT__, rechargement automatique, `/api` relayé vers l'API locale |
 | `ng build` | Build de production dans `dist/__PROJECT_NAME__-front/browser/` |
 | `ng generate component nom` | Crée un composant (`ng g c nom`) |
 | `ng generate service nom` | Crée un service (`ng g s nom`) |

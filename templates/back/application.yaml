@@ -48,6 +48,9 @@ spring:
     ansi:
       enabled: always                  # logs en couleur (via Maven, Spring ne détecte pas le terminal)
 
+server:
+  port: __API_PORT__                   # port de l'API locale (dans Docker : 8080, derrière Nginx)
+
 # Logs : le framework n'affiche que ses avertissements et erreurs, ton code (package __GROUP_ID__) tout.
 # Pour revoir le détail d'une brique : logging.level.org.hibernate.SQL: debug (requêtes SQL), etc.
 logging:
